@@ -262,7 +262,7 @@ button.iconBtn {
     <div class="modal">
         <h3 id="modalTitle" style="margin-top:0;">Modal Title</h3>
         <p id="modalDescription" style="font-size:13px; color:#aaa; margin-bottom:5px;"></p>
-        <input id="modalInput" type="number" style="width:100%; display:none; margin: 10px 0;" />
+        <input id="modalInput" type="number" enterkeyhint="done" style="width:100%; display:none; margin: 10px 0;" />
         <div class="modal-actions">
             <button id="modalCloseBtn" onclick="closeModal()" aria-label="Cancel"></button>
             <button id="modalSecondaryBtn" style="display:none;" aria-label="No"></button>
@@ -738,6 +738,14 @@ function showConfirmCustom(title, desc, onBtn1, onBtn2, dismissible = false) {
 function closeModal() {
     hideModal();
 }
+
+// Enter / Return in the modal input counts as pressing the check button
+document.getElementById("modalInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("modalPrimaryBtn").click();
+    }
+});
 
 // Initial Loop
 document.getElementById("modalCloseBtn").innerHTML = CROSS_ICON;
