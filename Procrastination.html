@@ -406,6 +406,19 @@ function updateTaskPreview() {
         return;
     }
 
+    const sessionMin = parseSessionOnly(text);
+    if (sessionMin !== null) {
+        const out = sessionPayout(sessionMin);
+        const color = out.bonus || out.counts === 0 ? "" : ' style="color:#ff9900;"';
+        previewEl.style.display = "flex";
+        previewEl.innerHTML = `
+            <span class="pvMain">⏱ <em>session</em></span>
+            <span class="pvReward"${color}>+${out.counts}${out.bonus || out.counts === 0 ? "" : " (½)"}</span>
+            <span class="pvDur">${out.blocks * 5}m</span>
+        `;
+        return;
+    }
+
     const p = parseTask(text);
     const icon = p.type === "finish" ? "✅" : "🚀";
     const reward = calculateFixedReward(p.type, p.duration);
@@ -419,6 +432,12 @@ function updateTaskPreview() {
 }
 
 function createTask() {
+    const sessionMin = parseSessionOnly(document.getElementById("taskInput").value);
+    if (sessionMin !== null) {
+        logSession(sessionMin);
+        return;
+    }
+
     if(data.tasks.length >= 3) {
         showNotice("Task Limit Reached", "Please finish or discard an existing task before adding a new one.");
         return;
@@ -451,6 +470,11 @@ function createTask() {
 
 function createRetroactiveTask() {
     let input = document.getElementById("taskInput");
+    const sessionMin = parseSessionOnly(input.value);
+    if (sessionMin !== null) {
+        logSession(sessionMin);
+        return;
+    }
     if(!input.value.trim()) {
         showNotice("Input Required", "Please type a task in the box first before clicking '+ Done'.");
         return;
@@ -464,6 +488,36 @@ function createRetroactiveTask() {
     input.value = "";
     updateTaskPreview();
     save();
+    render();
+}
+
+// A task box entry that is ONLY a number (e.g. "25") is a session length in minutes
+function parseSessionOnly(text) {
+    const m = /^\s*(\d+(?:\.\d+)?)\s*$/.exec(text);
+    return m ? parseFloat(m[1]) : null;
+}
+
+// Session minutes -> counts, in whole 5-minute blocks (22 min -> 20 min).
+// Bonus rate: 2 counts per block, only while a "finish" task older than the session exists.
+// Otherwise the normal rate applies: 1 count per block.
+function sessionPayout(minutes) {
+    const blocks = Math.floor(minutes / 5);
+    const now = Date.now();
+    const bonus = minutes > 0 && data.tasks.some(t =>
+        t.type === "finish" && now - t.created >= minutes * 60000);
+    return { blocks, bonus, counts: blocks * (bonus ? 2 : 1) };
+}
+
+function logSession(minutes) {
+    const out = sessionPayout(minutes);
+    if (out.blocks === 0) {
+        showNotice("Too short", "A session needs at least 5 minutes to count.");
+        return;
+    }
+
+    updateScore(out.counts);
+    document.getElementById("taskInput").value = "";
+    updateTaskPreview();
     render();
 }
 
@@ -627,6 +681,7 @@ const CROSS_ICON = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" 
 
 function render() {
     document.getElementById("score").innerText = data.score;
+    updateTaskPreview();
 
     const now = Date.now();
     const sorted = [...data.tasks].sort((a, b) => a.expiry - b.expiry);
