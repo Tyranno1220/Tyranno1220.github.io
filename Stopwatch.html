@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Stopwatch</title>
+<title>Stop, watch</title>
 <style>
 * { box-sizing: border-box; font-family: Inconsolas, monospace; }
 :root { color-scheme: dark; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -25,6 +25,14 @@ button:focus-visible { outline: 1px solid #26b84a; }
 .row .time { margin-left: auto; }
 .armed { background: #a11; }
 .pending { opacity: .35; }
+@media (max-height: 450px), (max-width: 360px) {
+  body { padding: 8px; }
+  .score { padding: 0; }
+  .score h1 { font-size: min(48px, 13vw); }
+  #sec { font-size: .5em; }
+  .controls { margin-bottom: 8px; gap: 4px; }
+  .controls button { padding: 4px 8px; }
+}
 </style>
 </head>
 <body>
