@@ -12,12 +12,14 @@ body::-webkit-scrollbar { display: none; }
 .container { max-width: 500px; margin: auto; }
 .score { text-align: center; padding: 56px 0 24px; }
 #sec { font-size: 32px; color: #888; }
+#sess { font-size: 18px; color: #888; margin-top: 10px; min-height: 1.5em; }
+.score input { font-size: 54px; }
 .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 40px; }
 .controls button { border: 1px solid #444; padding: 10px 14px; }
 .controls button.armed { background: #a11; }
 .score h1 { font-size: 72px; margin: 0; }
 input, button { background: #000; color: #eee; border: 1px solid #444; border-radius: 2px; outline: none; }
-input { font-size: inherit; font-weight: inherit; width: 6ch; text-align: center; padding: 0; }
+input { font-size: inherit; font-weight: inherit; width: 8ch; text-align: center; padding: 0; }
 input:focus { border-color: #26b84a; box-shadow: 0 0 5px rgba(38,184,74,.3); }
 button { border: none; padding: 8px; cursor: pointer; font-size: inherit; font-weight: inherit; }
 button:focus-visible { outline: 1px solid #26b84a; }
@@ -25,11 +27,19 @@ button:focus-visible { outline: 1px solid #26b84a; }
 .row .time { margin-left: auto; }
 .armed { background: #a11; }
 .pending { opacity: .35; }
+@media (max-height: 450px), (max-width: 360px) {
+  body { padding: 8px; }
+  .score { padding: 0; }
+  .score h1 { font-size: min(48px, 13vw); }
+  #sec { font-size: .5em; }
+  .controls { margin-bottom: 8px; gap: 4px; }
+  .controls button { padding: 4px 8px; }
+}
 </style>
 </head>
 <body>
 <div class="container">
-  <div class="score"><h1 id="main"></h1></div>
+  <div class="score"><h1 id="main"></h1><div id="sess"></div></div>
   <div class="controls">
     <button data-key="s" id="toggle">start (s)</button>
     <button data-key="c" id="cancel">cancel (c)</button>
@@ -72,6 +82,13 @@ function rollover() {
 let editing = false, cancelArmed = 0, deleteArmed = null, deleteTimer, cancelTimer;
 const hm = ms => Math.floor(ms / 60000);
 const secs = ms => ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+const pad = n => String(n).padStart(2, '0');
+const fmt = ms => { const t = Math.floor(ms / 1000); return pad(Math.floor(t / 3600)) + ':' + pad(Math.floor(t / 60) % 60) + ':' + pad(t % 60); };
+function updateSess() {
+  const el = document.getElementById('sess');
+  if (!el) return;
+  el.textContent = s.start ? fmt(Date.now() - (s.runStart || s.start)) : s.last != null ? fmt(s.last) : '';
+}
 const clock = ms => String(Math.floor(hm(ms) / 60)).padStart(2, '0') + ':' + String(hm(ms) % 60).padStart(2, '0');
 
 function timeButton(k, text) {
@@ -95,6 +112,7 @@ function render() {
   main.replaceChildren(t);
   document.getElementById('toggle').textContent = s.start ? 'stop (s)' : 'start (s)';
   document.getElementById('cancel').className = cancelArmed ? 'armed' : '';
+  updateSess();
 
   const keys = Object.keys(s.days).filter(k => hm(total(k)) > 0).sort().reverse();
   document.getElementById('list').replaceChildren(...keys.map(k => {
@@ -121,6 +139,7 @@ setInterval(() => {
   if (now !== last) { last = now; render(); }
   const sec = document.getElementById('sec');
   if (sec) sec.textContent = secs(total(dateKey(Date.now())));
+  updateSess();
 }, 200);
 
 function remove(k) {
@@ -129,7 +148,7 @@ function remove(k) {
     deleteArmed = k;
     deleteTimer = setTimeout(() => { deleteArmed = null; render(); }, 2000);
   } else {
-    if (s.start && dateKey(s.start) === k) s.start = null;
+    if (s.start && dateKey(s.start) === k) { s.start = null; s.runStart = null; }
     delete s.days[k];
     deleteArmed = null;
     save();
@@ -141,7 +160,7 @@ function edit(k, button) {
   if (editing) return;
   editing = true;
   const input = document.createElement('input');
-  const before = clock(total(k));
+  const before = fmt(total(k));
   input.value = before;
   button.replaceWith(input);
   input.focus();
@@ -149,13 +168,13 @@ function edit(k, button) {
   const finish = keep => {
     if (!editing) return;
     editing = false;
-    const m = input.value.trim().match(/^(\d{1,2}):([0-5]?\d)$/);
+    const m = input.value.trim().match(/^(\d{1,2}):([0-5]?\d)(?::([0-5]?\d))?$/);
     if (keep && m && input.value !== before) {
       if (s.start && dateKey(s.start) === k) {
         add(k, Date.now() - s.start);
         s.start = Date.now();
       }
-      add(k, (m[1] * 60 + +m[2]) * 60000 - banked(k));
+      add(k, ((m[1] * 60 + +m[2]) * 60 + +(m[3] || 0)) * 1000 - banked(k));
       save();
     }
     render();
@@ -180,7 +199,7 @@ function act(key) {
   const today = dateKey(Date.now()), d = s.days[today];
   if (key === 'c') {
     if (!s.start) return;
-    if (cancelArmed) { s.start = null; cancelArmed = 0; clearTimeout(cancelTimer); }
+    if (cancelArmed) { s.start = null; s.runStart = null; cancelArmed = 0; clearTimeout(cancelTimer); }
     else {
       cancelArmed = 1;
       cancelTimer = setTimeout(() => { cancelArmed = 0; render(); }, 2000);
@@ -189,8 +208,12 @@ function act(key) {
     cancelArmed = 0;
     clearTimeout(cancelTimer);
     if (key === 's') {
-      if (s.start) { add(today, Date.now() - s.start); s.start = null; }
-      else { day(today); s.start = Date.now(); }
+      if (s.start) {
+        add(today, Date.now() - s.start);
+        s.last = Date.now() - (s.runStart || s.start);
+        s.start = null;
+        s.runStart = null;
+      } else { day(today); s.start = s.runStart = Date.now(); }
     }
     if (key === 'z' && d && d.done.length) d.redo.push(d.done.pop());
     if (key === 'y' && d && d.redo.length) d.done.push(d.redo.pop());
